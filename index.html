@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Nova — AI Voice Agent</title>
+    <meta name="description" content="AI voice assistant powered by Whisper STT, GPT-4o reasoning, and ElevenLabs TTS">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* ══════════════════════════════════════════════════════════
+           RESET & CUSTOM PROPERTIES
+           ══════════════════════════════════════════════════════════ */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg:           #06060e;
+            --surface:      rgba(255,255,255,0.03);
+            --surface-2:    rgba(255,255,255,0.06);
+            --border:       rgba(255,255,255,0.07);
+            --border-hover: rgba(255,255,255,0.14);
+            --text:         #e2e8f0;
+            --text-muted:   #64748b;
+            --accent:       #6366f1;
+            --accent-2:     #a855f7;
+            --red:          #ef4444;
+            --amber:        #f59e0b;
+            --green:        #10b981;
+            --radius:       16px;
+        }
+
+        html, body {
+            height: 100%;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* Subtle ambient gradient blobs in the background */
+        body {
+            background-image:
+                radial-gradient(ellipse at 12% 45%, rgba(99,102,241,0.07) 0%, transparent 55%),
+                radial-gradient(ellipse at 88% 15%, rgba(168,85,247,0.05) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 100%, rgba(99,102,241,0.04) 0%, transparent 40%);
+        }
+
+        /* ══════════════════════════════════════════════════════════
+           APP SHELL
+           ══════════════════════════════════════════════════════════ */
+        .app {
+            max-width: 520px;
+            height: 100vh;
+            height: 100dvh; /* dynamic viewport for mobile */
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid var(--border);
+            border-right: 1px solid var(--border);
+            position: relative;
+        }
+
+        /* ══════════════════════════════════════════════════════════
+           HEADER
+           ══════════════════════════════════════════════════════════ */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 20px;
+            border-bottom: 1px solid var(--border);
+            background: rgba(6,6,14,0.85);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            box-shadow: 0 2px 12px rgba(99,102,241,0.25);
+        }
+
+        .brand h1 {
+            font-size: 17px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #f1f5f9, var(--accent-2));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .brand-tag {
+            font-size: 10px;
+            font-weight: 600;
+            color: var(--text-muted);
+            background: var(--surface-2);
+            padding: 2px 8px;
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+        }
+
+        .header-actions { display: flex; gap: 5px; }
+
+        .icon-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            font-size: 15px;
+            outline: none;
+        }
+
+        .icon-btn:hover {
+            background: var(--surface-2);
+            color: var(--text);
+            border-color: var(--border-hover);
+        }
+
+        .icon-btn.active {
+            color: var(--red);
+            border-color: rgba(239,68,68,0.3);
+            background: rgba(239,68,68,0.08);
+        }
+
+        /* ══════════════════════════════════════════════════════════
+           CHAT AREA
+           ══════════════════════════════════════════════════════════ */
+        #chat {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            scroll-behavior: smooth;
+        }
+
+        /* Dark minimal scrollbar */
+        #chat::-webkit-scrollbar { width: 4px; }
+        #chat::-webkit-scrollbar-track { background: transparent; }
+        #chat::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.08);
+            border-radius: 4px;
+        }
+        #chat::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
+
+        /* Welcome / empty state */
+        .welcome {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-align: center;
+            opacity: 0.7;
+            padding-bottom: 40px;
+        }
+
+        .welcome-orb {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, rgba(99,102,241,0.15), rgba(168,85,247,0.15));
+            border: 1px solid rgba(99,102,241,0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 34px;
+            margin-bottom: 6px;
+            animation: breathe 4s ease-in-out infinite;
+        }
+
+        .welcome h2 { font-size: 20px; font-weight: 600; }
+
+        .welcome p {
+            font-size: 13px;
+            color: var(--text-muted);
+            max-width: 250px;
+            line-height: 1.5;
+        }
+
+        /* ── Message Bubbles ── */
+        .msg {
+            max-width: 82%;
+            padding: 10px 14px;
+            border-radius: var(--radius);
+            font-size: 14px;
+            line-height: 1.6;
+            animation: fadeInUp 0.3s ease;
+            word-wrap: break-word;
+            position: relative;
+        }
+
+        .msg.user {
+            align-self: flex-end;
+            background: linear-gradient(135deg, var(--accent), #8b5cf6);
+            color: #fff;
+            border-bottom-right-radius: 5px;
+            box-shadow: 0 2px 12px rgba(99,102,241,0.2);
+        }
+
+        .msg.assistant {
+            align-self: flex-start;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-bottom-left-radius: 5px;
+        }
+
+        .msg-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin-bottom: 3px;
+            opacity: 0.55;
+            font-weight: 600;
+        }
+
+        /* ── Typing indicator (3 bouncing dots) ── */
+        .typing {
+            display: flex;
+            gap: 5px;
+            padding: 14px 18px;
+            align-self: flex-start;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            border-bottom-left-radius: 5px;
+            animation: fadeInUp 0.3s ease;
+        }
+
+        .typing .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            animation: typingBounce 1.4s ease-in-out infinite;
+        }
+        .typing .dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing .dot:nth-child(3) { animation-delay: 0.4s; }
+
+        /* ══════════════════════════════════════════════════════════
+           FOOTER / CONTROLS
+           ══════════════════════════════════════════════════════════ */
+        footer {
+            padding: 14px 20px 22px;
+            border-top: 1px solid var(--border);
+            background: rgba(6,6,14,0.92);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        /* ── Pipeline status ── */
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-muted);
+            transition: color 0.3s;
+            height: 18px;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            transition: background 0.3s, box-shadow 0.3s;
+        }
+
+        /* Color-coded status states */
+        .status.recording     { color: var(--red); }
+        .status.recording .status-dot     { background: var(--red);   box-shadow: 0 0 8px var(--red);   animation: pulseDot 1s infinite; }
+        .status.transcribing  { color: var(--amber); }
+        .status.transcribing .status-dot  { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: pulseDot 1s infinite; }
+        .status.thinking      { color: var(--accent); }
+        .status.thinking .status-dot      { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulseDot 1s infinite; }
+        .status.speaking      { color: var(--green); }
+        .status.speaking .status-dot      { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulseDot 1s infinite; }
+
+        /* ── Audio waveform bars ── */
+        .waveform {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            height: 28px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+
+        .waveform.active { opacity: 1; }
+
+        .waveform .bar {
+            width: 3px;
+            height: 6px;
+            border-radius: 2px;
+            background: var(--accent);
+            transition: background 0.3s;
+        }
+
+        .waveform.recording .bar { background: var(--red); }
+        .waveform.speaking  .bar { background: var(--green); }
+
+        .waveform.active .bar:nth-child(1) { animation: wave 0.65s ease-in-out infinite 0.00s; }
+        .waveform.active .bar:nth-child(2) { animation: wave 0.65s ease-in-out infinite 0.08s; }
+        .waveform.active .bar:nth-child(3) { animation: wave 0.65s ease-in-out infinite 0.16s; }
+        .waveform.active .bar:nth-child(4) { animation: wave 0.65s ease-in-out infinite 0.24s; }
+        .waveform.active .bar:nth-child(5) { animation: wave 0.65s ease-in-out infinite 0.12s; }
+        .waveform.active .bar:nth-child(6) { animation: wave 0.65s ease-in-out infinite 0.20s; }
+        .waveform.active .bar:nth-child(7) { animation: wave 0.65s ease-in-out infinite 0.04s; }
+        .waveform.active .bar:nth-child(8) { animation: wave 0.65s ease-in-out infinite 0.28s; }
+        .waveform.active .bar:nth-child(9) { animation: wave 0.65s ease-in-out infinite 0.10s; }
+
+        /* ── Microphone button ── */
+        .mic-btn {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            border: none;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.25s ease;
+            box-shadow:
+                0 4px 20px rgba(99,102,241,0.3),
+                0 0 0 0 rgba(99,102,241,0);
+            position: relative;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            touch-action: none; /* prevent scroll on long-press */
+        }
+
+        .mic-btn::before {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            transition: border-color 0.3s;
+        }
+
+        .mic-btn:hover:not(:disabled) {
+            transform: scale(1.06);
+            box-shadow: 0 6px 28px rgba(99,102,241,0.45);
+        }
+
+        .mic-btn:hover:not(:disabled)::before {
+            border-color: rgba(99,102,241,0.25);
+        }
+
+        /* Recording state */
+        .mic-btn.recording {
+            background: linear-gradient(135deg, var(--red), #dc2626);
+            box-shadow: 0 4px 20px rgba(239,68,68,0.35);
+            animation: micPulse 1.5s ease-in-out infinite;
+            transform: scale(1.06);
+        }
+
+        .mic-btn.recording::before {
+            border-color: rgba(239,68,68,0.3);
+        }
+
+        /* Speaking state */
+        .mic-btn.speaking {
+            background: linear-gradient(135deg, var(--green), #059669);
+            box-shadow: 0 4px 20px rgba(16,185,129,0.3);
+        }
+
+        /* Disabled / processing */
+        .mic-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+            animation: none !important;
+        }
+
+        .mic-btn svg { width: 28px; height: 28px; pointer-events: none; }
+
+        .mic-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-weight: 500;
+            letter-spacing: 0.2px;
+        }
+
+        /* ── Voice selector row ── */
+        .voice-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            max-width: 300px;
+        }
+
+        .voice-row label {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-weight: 600;
+            white-space: nowrap;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        .voice-select {
+            flex: 1;
+            height: 32px;
+            padding: 0 28px 0 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 12px;
+            cursor: pointer;
+            outline: none;
+            appearance: none;
+            -webkit-appearance: none;
+            /* Custom chevron */
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 8px center;
+            transition: border-color 0.2s;
+        }
+
+        .voice-select:hover { border-color: var(--border-hover); }
+        .voice-select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(99,102,241,0.15); }
+        .voice-select option { background: #16162a; color: var(--text); }
+
+        /* ══════════════════════════════════════════════════════════
+           ERROR TOAST
+           ══════════════════════════════════════════════════════════ */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            background: rgba(239,68,68,0.92);
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 500;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: transform 0.35s ease, opacity 0.35s;
+            opacity: 0;
+            z-index: 100;
+            pointer-events: none;
+            max-width: 420px;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(239,68,68,0.3);
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        /* ══════════════════════════════════════════════════════════
+           ANIMATIONS
+           ══════════════════════════════════════════════════════════ */
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50%      { opacity: 0.4; transform: scale(0.85); }
+        }
+
+        @keyframes micPulse {
+            0%, 100% {
+                box-shadow: 0 4px 20px rgba(239,68,68,0.35), 0 0 0 0 rgba(239,68,68,0.3);
+            }
+            50% {
+                box-shadow: 0 4px 20px rgba(239,68,68,0.35), 0 0 0 18px rgba(239,68,68,0);
+            }
+        }
+
+        @keyframes wave {
+            0%, 100% { height: 5px; }
+            50%      { height: 22px; }
+        }
+
+        @keyframes typingBounce {
+            0%, 80%, 100% { transform: translateY(0); }
+            40%           { transform: translateY(-6px); }
+        }
+
+        @keyframes breathe {
+            0%, 100% { transform: scale(1);    opacity: 0.7; }
+            50%      { transform: scale(1.06); opacity: 0.9; }
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Spinner utility */
+        .spinner {
+            width: 18px;
+            height: 18px;
+            border: 2px solid rgba(255,255,255,0.15);
+            border-top-color: currentColor;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            display: inline-block;
+        }
+
+        /* ══════════════════════════════════════════════════════════
+           RESPONSIVE
+           ══════════════════════════════════════════════════════════ */
+        @media (max-width: 520px) {
+            .app { border: none; }
+            .brand-tag { display: none; }
+            footer { padding-bottom: env(safe-area-inset-bottom, 22px); }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- ════════════════════════ APP SHELL ════════════════════════ -->
+    <div class="app">
+
+        <!-- ── Header ── -->
+        <header>
+            <div class="brand">
+                <div class="brand-icon">⚡</div>
+                <h1>Nova</h1>
+                <span class="brand-tag">Voice Agent</span>
+            </div>
+            <div class="header-actions">
+                <button class="icon-btn" id="mute-btn" title="Toggle audio playback">🔊</button>
+                <button class="icon-btn" id="clear-btn" title="Clear conversation">🗑️</button>
+            </div>
+        </header>
+
+        <!-- ── Chat Messages ── -->
+        <div id="chat">
+            <div class="welcome" id="welcome">
+                <div class="welcome-orb">🎙️</div>
+                <h2>Hello, I'm Nova</h2>
+                <p>Hold the microphone button below and start speaking. I'll listen, think, and respond aloud.</p>
+            </div>
+        </div>
+
+        <!-- ── Controls ── -->
+        <footer>
+            <!-- Pipeline status indicator -->
+            <div class="status" id="status">
+                <div class="status-dot"></div>
+                <span id="status-text">Ready</span>
+            </div>
+
+            <!-- Waveform visualization (recording & speaking) -->
+            <div class="waveform" id="waveform">
+                <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+                <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+                <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+            </div>
+
+            <!-- Push-to-talk button -->
+            <button class="mic-btn" id="mic-btn" aria-label="Hold to talk">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" y1="19" x2="12" y2="23"/>
+                    <line x1="8" y1="23" x2="16" y2="23"/>
+                </svg>
+            </button>
+            <span class="mic-label" id="mic-label">Hold to talk</span>
+
+            <!-- Voice selector -->
+            <div class="voice-row">
+                <label for="voice-select">Voice</label>
+                <select class="voice-select" id="voice-select">
+                    <option value="">Loading voices…</option>
+                </select>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Error toast -->
+    <div class="toast" id="toast"></div>
+
+    <!-- ════════════════════════════════════════════════════════════
+         CLIENT LOGIC
+         Pipeline: Record → /transcribe → /chat → /speak → Play
+         ════════════════════════════════════════════════════════════ -->
+    <script>
+    (function () {
+        'use strict';
+
+        // ── Application state ──────────────────────────────────────
+        let state       = 'idle';   // idle | recording | transcribing | thinking | speaking
+        let recorder    = null;     // MediaRecorder instance
+        let chunks      = [];       // Audio data chunks from recorder
+        let history     = [];       // Conversation history array (sent to /chat)
+        let selectedVoice = null;   // Currently selected ElevenLabs voice ID
+        let muted       = false;    // Whether TTS playback is muted
+
+        // ── DOM references ─────────────────────────────────────────
+        const chat       = document.getElementById('chat');
+        const welcome    = document.getElementById('welcome');
+        const micBtn     = document.getElementById('mic-btn');
+        const micLabel   = document.getElementById('mic-label');
+        const statusEl   = document.getElementById('status');
+        const statusText = document.getElementById('status-text');
+        const waveform   = document.getElementById('waveform');
+        const voiceSel   = document.getElementById('voice-select');
+        const muteBtn    = document.getElementById('mute-btn');
+        const clearBtn   = document.getElementById('clear-btn');
+        const toastEl    = document.getElementById('toast');
+
+        // ── Initialize on load ─────────────────────────────────────
+        window.addEventListener('load', loadVoices);
+
+
+        // ═══════════════════════════════════════════════════════════
+        // EVENT LISTENERS
+        // ═══════════════════════════════════════════════════════════
+
+        // Push-to-talk: mouse events
+        micBtn.addEventListener('mousedown',  onPressStart);
+        micBtn.addEventListener('mouseup',    onPressEnd);
+        micBtn.addEventListener('mouseleave', onPressEnd);
+
+        // Push-to-talk: touch events (mobile)
+        micBtn.addEventListener('touchstart',  function (e) { e.preventDefault(); onPressStart(e); });
+        micBtn.addEventListener('touchend',    function (e) { e.preventDefault(); onPressEnd(e); });
+        micBtn.addEventListener('touchcancel', function (e) { e.preventDefault(); onPressEnd(e); });
+
+        // Mute toggle
+        muteBtn.addEventListener('click', function () {
+            muted = !muted;
+            muteBtn.textContent = muted ? '🔇' : '🔊';
+            muteBtn.classList.toggle('active', muted);
+        });
+
+        // Clear conversation history
+        clearBtn.addEventListener('click', function () {
+            history = [];
+            // Remove all messages, re-show welcome
+            chat.querySelectorAll('.msg, .typing').forEach(function (el) { el.remove(); });
+            welcome.style.display = 'flex';
+        });
+
+        // Voice selector
+        voiceSel.addEventListener('change', function (e) {
+            selectedVoice = e.target.value || null;
+        });
+
+
+        // ═══════════════════════════════════════════════════════════
+        // STATE MACHINE — controls all visual transitions
+        // ═══════════════════════════════════════════════════════════
+        function setState(newState) {
+            state = newState;
+
+            var configs = {
+                idle:         { label: 'Hold to talk',    status: 'Ready',          wave: false, waveCls: '',          micOff: false, micCls: '' },
+                recording:    { label: 'Release to send', status: 'Listening…',     wave: true,  waveCls: 'recording', micOff: false, micCls: 'recording' },
+                transcribing: { label: 'Processing…',     status: 'Transcribing…',  wave: false, waveCls: '',          micOff: true,  micCls: '' },
+                thinking:     { label: 'Processing…',     status: 'Thinking…',      wave: false, waveCls: '',          micOff: true,  micCls: '' },
+                speaking:     { label: 'Playing…',        status: 'Speaking…',       wave: true,  waveCls: 'speaking',  micOff: true,  micCls: 'speaking' },
+            };
+
+            var c = configs[newState];
+            micLabel.textContent   = c.label;
+            statusText.textContent = c.status;
+            statusEl.className     = 'status ' + newState;
+            micBtn.disabled        = c.micOff;
+            micBtn.className       = 'mic-btn ' + c.micCls;
+            waveform.className     = 'waveform ' + c.waveCls + (c.wave ? ' active' : '');
+        }
+
+
+        // ═══════════════════════════════════════════════════════════
+        // RECORDING — MediaRecorder API
+        // ═══════════════════════════════════════════════════════════
+        function onPressStart(e) {
+            if (state !== 'idle') return;
+
+            navigator.mediaDevices.getUserMedia({ audio: true })
+                .then(function (stream) {
+                    // Pick a supported MIME type
+                    var mime = '';
+                    if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+                        mime = 'audio/webm;codecs=opus';
+                    } else if (MediaRecorder.isTypeSupported('audio/webm')) {
+                        mime = 'audio/webm';
+                    }
+
+                    recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
+                    chunks = [];
+
+                    recorder.ondataavailable = function (ev) {
+                        if (ev.data.size > 0) chunks.push(ev.data);
+                    };
+
+                    recorder.start();
+                    setState('recording');
+                })
+                .catch(function () {
+                    showError('Microphone access denied. Please allow mic permissions and try again.');
+                });
+        }
+
+        function onPressEnd(e) {
+            if (state !== 'recording' || !recorder) return;
+
+            recorder.stop();
+            recorder.onstop = function () {
+                // Release the microphone immediately
+                recorder.stream.getTracks().forEach(function (t) { t.stop(); });
+
+                var mime = recorder.mimeType || 'audio/webm';
+                var blob = new Blob(chunks, { type: mime });
+                chunks = [];
+
+                // Kick off the full pipeline
+                runPipeline(blob);
+            };
+        }
+
+
+        // ═══════════════════════════════════════════════════════════
+        // PIPELINE: Transcribe → Chat → Speak
+        // ═══════════════════════════════════════════════════════════
+        async function runPipeline(audioBlob) {
+            try {
+                // ── Stage 1: Speech-to-Text via /transcribe ────────
+                setState('transcribing');
+
+                var formData = new FormData();
+                formData.append('audio', audioBlob, 'recording.webm');
+
+                var txRes = await fetchWithTimeout('/transcribe', {
+                    method: 'POST',
+                    body: formData,
+                }, 30000);
+
+                if (!txRes.ok) {
+                    var errText = await txRes.text();
+                    throw new Error('Transcription failed: ' + (errText || txRes.status));
+                }
+
+                var txData = await txRes.json();
+                var transcript = txData.transcript;
+
+                // Handle empty transcriptions (silence / noise)
+                if (!transcript || !transcript.trim()) {
+                    showError('No speech detected — try holding the button and speaking clearly.');
+                    setState('idle');
+                    return;
+                }
+
+                // Display user's transcribed message
+                hideWelcome();
+                addMessage('user', transcript);
+
+                // ── Stage 2: LLM Reasoning via /chat ──────────────
+                setState('thinking');
+                showTypingIndicator();
+
+                var chatRes = await fetchWithTimeout('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ transcript: transcript, history: history }),
+                }, 60000);
+
+                removeTypingIndicator();
+
+                if (!chatRes.ok) {
+                    var chatErr = await chatRes.text();
+                    throw new Error('Chat failed: ' + (chatErr || chatRes.status));
+                }
+
+                var chatData = await chatRes.json();
+                history = chatData.history;   // Store updated conversation history
+                addMessage('assistant', chatData.reply);
+
+                // ── Stage 3: Text-to-Speech via /speak ────────────
+                if (!muted) {
+                    setState('speaking');
+
+                    var ttsRes = await fetchWithTimeout('/speak', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            text: chatData.reply,
+                            voice_id: selectedVoice,
+                        }),
+                    }, 30000);
+
+                    if (!ttsRes.ok) throw new Error('Speech synthesis failed (' + ttsRes.status + ')');
+
+                    var audioData = await ttsRes.blob();
+                    await playAudio(audioData);
+                }
+
+                setState('idle');
+
+            } catch (err) {
+                removeTypingIndicator();
+
+                // Distinguish abort (timeout) from other errors
+                if (err.name === 'AbortError') {
+                    showError('Request timed out — the server took too long to respond.');
+                } else {
+                    showError(err.message || 'Something went wrong. Please try again.');
+                }
+
+                setState('idle');
+            }
+        }
+
+
+        // ═══════════════════════════════════════════════════════════
+        // AUDIO PLAYBACK
+        // ═══════════════════════════════════════════════════════════
+        function playAudio(blob) {
+            return new Promise(function (resolve) {
+                var url   = URL.createObjectURL(blob);
+                var audio = new Audio(url);
+
+                audio.onended = function () {
+                    URL.revokeObjectURL(url);
+                    resolve();
+                };
+
+                audio.onerror = function () {
+                    URL.revokeObjectURL(url);
+                    showError('Audio playback failed.');
+                    resolve();
+                };
+
+                audio.play().catch(function () {
+                    URL.revokeObjectURL(url);
+                    showError('Browser blocked audio playback. Click anywhere first.');
+                    resolve();
+                });
+            });
+        }
+
+
+        // ═══════════════════════════════════════════════════════════
+        // FETCH WITH TIMEOUT — wraps fetch() with an AbortController
+        // ═══════════════════════════════════════════════════════════
+        function fetchWithTimeout(url, options, ms) {
+            var controller = new AbortController();
+            var timer = setTimeout(function () { controller.abort(); }, ms);
+
+            return fetch(url, Object.assign({}, options, { signal: controller.signal }))
+                .finally(function () { clearTimeout(timer); });
+        }
+
+
+        // ═══════════════════════════════════════════════════════════
+        // CHAT UI HELPERS
+        // ═══════════════════════════════════════════════════════════
+
+        /** Hide the welcome screen on first message */
+        function hideWelcome() {
+            if (welcome) welcome.style.display = 'none';
+        }
+
+        /** Add a message bubble to the chat */
+        function addMessage(role, text) {
+            var div = document.createElement('div');
+            div.className = 'msg ' + role;
+
+            var label = document.createElement('div');
+            label.className = 'msg-label';
+            label.textContent = role === 'user' ? 'You' : 'Nova';
+
+            var body = document.createElement('div');
+            body.textContent = text;
+
+            div.appendChild(label);
+            div.appendChild(body);
+            chat.appendChild(div);
+
+            // Auto-scroll to latest message
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        /** Show the "..." typing indicator while LLM thinks */
+        function showTypingIndicator() {
+            var el = document.createElement('div');
+            el.className = 'typing';
+            el.id = 'typing-indicator';
+            el.innerHTML = '<div class="dot"></div><div class="dot"></div><div class="dot"></div>';
+            chat.appendChild(el);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        /** Remove the typing indicator */
+        function removeTypingIndicator() {
+            var el = document.getElementById('typing-indicator');
+            if (el) el.remove();
+        }
+
+
+        // ═══════════════════════════════════════════════════════════
+        // VOICE LIST — populate the dropdown from /voices
+        // ═══════════════════════════════════════════════════════════
+        async function loadVoices() {
+            try {
+                var res = await fetch('/voices');
+                if (!res.ok) throw new Error();
+                var data = await res.json();
+                var voices = data.voices;
+
+                voiceSel.innerHTML = '';
+
+                // Default option
+                var def = document.createElement('option');
+                def.value = '';
+                def.textContent = 'Default voice';
+                voiceSel.appendChild(def);
+
+                // Populate voice options
+                voices.forEach(function (v) {
+                    var opt = document.createElement('option');
+                    opt.value = v.voice_id;
+                    opt.textContent = v.name;
+                    voiceSel.appendChild(opt);
+                });
+
+            } catch (e) {
+                voiceSel.innerHTML = '<option value="">Voices unavailable</option>';
+            }
+        }
+
+
+        // ═══════════════════════════════════════════════════════════
+        // ERROR TOAST
+        // ═══════════════════════════════════════════════════════════
+        var toastTimer = null;
+
+        function showError(msg) {
+            toastEl.textContent = msg;
+            toastEl.classList.add('show');
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(function () {
+                toastEl.classList.remove('show');
+            }, 4500);
+        }
+
+    })();
+    </script>
+</body>
+</html>
